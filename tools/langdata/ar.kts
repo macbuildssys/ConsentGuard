@@ -1,3 +1,9 @@
+/*
+Created on Sat Nov 28 21:57:35 2026
+
+@author: macbuildssys
+*/
+
 // Arabic (Modern Standard, as translation tools produce it)
 
 val code = "ar"

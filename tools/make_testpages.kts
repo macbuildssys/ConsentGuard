@@ -1,3 +1,10 @@
+#!/usr/bin/env kotlin
+/*
+Created on Sat Nov 28 21:57:35 2026
+
+@author: macbuildssys
+*/
+
 /* Writes mock consent banners to testpages/ so ConsentGuard can be tried on a
    phone without visiting real sites. These are simple pages written for this
    project, not copies of any real banner. Each page shows a line at the top
@@ -87,8 +94,15 @@ val SCENARIOS = linkedMapOf(
     "manage" to "Two step test page. Expect a green PASS bar without touching anything.",
     "wall" to "Test page. This one must stay on WAITING. It must never turn green.",
     "late" to "Slow test page. The box appears after three seconds. Expect a green PASS bar.",
-    "sneaky" to "Test page with a tricky layout. Expect a green PASS bar without touching anything."
+    "sneaky" to "Test page with a tricky layout. Expect a green PASS bar without touching anything.",
+    "states" to "Rows that show ON or OFF as text, with Reject all and a save button. Expect a green PASS bar without touching anything.",
+    "stuck" to "Same rows, but Reject all leaves the last one on. This one must stay on WAITING. It must never be saved.",
+    "hiddenrows" to "Same rows, but hidden from screen readers, the way Facebook Lite's browser shows them. Expect a green PASS bar without touching anything."
 )
+
+/* Scenarios written for some languages only. The state words (ON and OFF) are
+   in the list of words the app knows only for these. */
+val ONLY = mapOf("states" to listOf("en", "de"), "stuck" to listOf("en", "de"), "hiddenrows" to listOf("en"))
 
 fun page(code: String, dir: String, scenario: String, note: String, body: String, hidden: String, late: String) = """<!doctype html>
 <html lang="$code" dir="$dir"><head><meta charset="utf-8">
@@ -126,7 +140,7 @@ function openPanel(){document.getElementById('main').hidden=true;document.getEle
 $late
 </script></body></html>"""
 
-fun body(scenario: String, t: Wording): String {
+fun body(scenario: String, t: Wording, code: String): String {
     val pay = "<button type=\"button\" onclick=\"v.textContent='FAIL pay pressed'\">${t.pay}</button>"
     return when (scenario) {
         "simple", "late" ->
@@ -137,6 +151,30 @@ fun body(scenario: String, t: Wording): String {
                 "<a class=\"small\" href=\"#\" role=\"button\" onclick=\"rejected();return false\">${t.reject}</a></div>"
         "wall" ->
             "<div id=\"main\"><p>${t.lead}</p><button class=\"big\" type=\"button\" onclick=\"accepted()\">${t.accept}</button>$pay</div>"
+        "states", "stuck", "hiddenrows" -> {
+            val on = if (code == "de") "AN" else "ON"
+            val off = if (code == "de") "AUS" else "OFF"
+            val keepLast = if (scenario == "stuck") "true" else "false"
+            val hide = if (scenario == "hiddenrows") "aria-hidden=\"true\"" else ""
+            val save = if (code == "en") "Save &amp; exit" else t.save
+            val rows = (1..12).joinToString("") { n ->
+                val label = listOf(t.stats, t.ads, t.pers)[n % 3]
+                "<div class=\"row\" role=\"button\" tabindex=\"0\" onclick=\"flip(this)\">" +
+                    "<span>$label (${n * 37} partners)</span><span class=\"st\">$on</span></div>"
+            }
+            "<div id=\"main\"><p>${t.lead}</p><button type=\"button\" onclick=\"rejectAll($keepLast)\">${t.reject}</button>" +
+                "<button type=\"button\" onclick=\"accepted()\">${t.accept}</button>" +
+                "<div id=\"rows\" $hide style=\"max-height:30vh;overflow:auto\">$rows</div>" +
+                "<button class=\"big\" type=\"button\" onclick=\"saveRows()\">$save</button></div>" +
+                "<style>.row{display:flex;justify-content:space-between;padding:10px 4px;border-bottom:1px solid #ccc}</style>" +
+                "<script>var ON='$on',OFF='$off';" +
+                "function flip(r){var s=r.querySelector('.st');s.textContent=(s.textContent===OFF)?ON:OFF;}" +
+                "function rejectAll(keep){var s=document.querySelectorAll('.st');" +
+                "for(var i=0;i<s.length-(keep?1:0);i++){s[i].textContent=OFF;}}" +
+                "function saveRows(){var s=[].filter.call(document.querySelectorAll('.st'),function(x){return x.textContent===ON;});" +
+                "if(s.length){done(false,s.length+' row(s) still on when saved');}else{done(true,'all rows off, saved');}}" +
+                "</script>"
+        }
         else -> {
             val panel = "<div id=\"panel\" hidden><label><input type=\"checkbox\" role=\"switch\" checked disabled> ${t.essential}</label>" +
                 "<label><input type=\"checkbox\" role=\"switch\" checked> ${t.stats}</label>" +
@@ -154,10 +192,11 @@ out.mkdirs()
 val links = ArrayList<Triple<String, String, String>>()
 for ((scenario, note) in SCENARIOS) {
     for ((code, t) in L) {
+        if (ONLY[scenario]?.contains(code) == false) continue
         val hidden = if (scenario == "late") "hidden" else ""
         val late = if (scenario == "late") "setTimeout(function(){b.hidden=false;},3000);" else ""
         val name = "${scenario}_$code.html"
-        File(out, name).writeText(page(code, t.dir, scenario, note, body(scenario, t), hidden, late))
+        File(out, name).writeText(page(code, t.dir, scenario, note, body(scenario, t, code), hidden, late))
         links.add(Triple(scenario, code, name))
     }
 }

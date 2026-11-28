@@ -1,3 +1,9 @@
+/*
+Created on Wed Oct 14 16:05:00 2026
+
+@author: macbuildssys
+*/
+
 package dev.macbuildssys.consentguard
 
 import android.app.Activity

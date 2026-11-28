@@ -1,3 +1,10 @@
+#!/usr/bin/env kotlin
+/*
+Created on Sat Nov 28 21:57:35 2026
+
+@author: macbuildssys
+*/
+
 /* Builds one JSON file per language in app/src/main/assets/lang from the word
    lists in tools/langdata/<code>.kts.
 

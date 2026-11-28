@@ -1,3 +1,9 @@
+/*
+Created on Sat Nov 28 21:57:35 2026
+
+@author: macbuildssys
+*/
+
 // German. Reviewed against common banner wording (OneTrust, Usercentrics, Didomi, Sourcepoint, Cookiebot)
 
 val code = "de"

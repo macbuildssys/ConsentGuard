@@ -1,3 +1,9 @@
+/*
+Created on Tue Oct 13 21:03:00 2026
+
+@author: macbuildssys
+*/
+
 import java.util.Properties
 
 plugins {
@@ -20,8 +26,8 @@ android {
         applicationId = "dev.macbuildssys.consentguard"
         minSdk = 24
         targetSdk = 34
-        versionCode = 2
-        versionName = "0.0.2"
+        versionCode = 3
+        versionName = "0.0.3"
     }
 
     sourceSets {

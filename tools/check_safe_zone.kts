@@ -1,3 +1,10 @@
+#!/usr/bin/env kotlin
+/*
+Created on Sat Nov 28 21:57:35 2026
+
+@author: macbuildssys
+*/
+
 /* Checks the bank and payment lists in SafeZoneWords.kt, the same way the
    app uses them. It fails when:
      * the name of an ordinary app (browser, messenger, mail, maps and so on)

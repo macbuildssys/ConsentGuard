@@ -1,3 +1,9 @@
+/*
+Created on Sat Nov 28 21:57:35 2026
+
+@author: macbuildssys
+*/
+
 // Hausa. Draft: a native speaker should check it before release
 
 val code = "ha"

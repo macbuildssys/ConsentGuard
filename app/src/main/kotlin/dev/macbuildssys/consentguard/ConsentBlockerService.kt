@@ -1,3 +1,9 @@
+/*
+Created on Wed Oct 14 15:19:00 2026
+
+@author: macbuildssys
+*/
+
 package dev.macbuildssys.consentguard
 
 import android.accessibilityservice.AccessibilityService
@@ -519,6 +525,7 @@ class ConsentBlockerService : AccessibilityService() {
             minusClickedCount = 0
             minusScrollAttempts = 0
             minusLimitHit = false
+            resetSaveAfterRejectState()
             if (evidence.sensitive) {
                 debugLog("A card, bank or payment screen in $packageName, leaving it alone")
             }
@@ -534,6 +541,11 @@ class ConsentBlockerService : AccessibilityService() {
         bannerHasAcceptButton = evidence.acceptButton
         resetSessionStateIfNewPackage(packageName)
         debugLog("Consent screen recognised in $packageName, evaluating rules")
+
+        /* Asked before the reject buttons, so that once Reject all has been
+           tapped and the panel only needs saving, it is saved instead of
+           Reject all being tapped again. */
+        if (handleSaveAfterReject(root, packageName)) return
 
         for (rule in rules) {
             val node = findMatch(root, rule.rejectResourceIds, rule.rejectTextPatterns) ?: continue
@@ -664,7 +676,16 @@ class ConsentBlockerService : AccessibilityService() {
         minusClickedCount = 0
         minusScrollAttempts = 0
         minusLimitHit = false
+        resetSaveAfterRejectState()
         activeSessionPackage = packageName
+    }
+
+    private fun resetSaveAfterRejectState() {
+        saveAfterRejectScrolls = 0
+        saveAfterRejectSawOff = false
+        saveAfterRejectGaveUp = false
+        saveAfterRejectDumped = false
+        saveAfterRejectLastNote = ""
     }
 
     private fun resetGenericState() {
@@ -693,6 +714,13 @@ class ConsentBlockerService : AccessibilityService() {
 
     /* Set by findUntoggledSwitch to the key the click is counted under */
     private var lastToggleKey: String? = null
+
+    /* State of the save after reject step, see handleSaveAfterReject */
+    private var saveAfterRejectScrolls = 0
+    private var saveAfterRejectSawOff = false
+    private var saveAfterRejectGaveUp = false
+    private var saveAfterRejectDumped = false
+    private var saveAfterRejectLastNote = ""
 
     private fun screenSignature(root: AccessibilityNodeInfo): Int {
         var h = 17
@@ -888,6 +916,162 @@ class ConsentBlockerService : AccessibilityService() {
         verifyScrollBackAttempts = 0
         alreadyVerified = false
         return false
+    }
+
+    /* Panels where Reject all does not save. Quantcast style panels are one
+       example: each purpose is a row that opens when tapped, a Reject all
+       button sits at the top and a Save and exit button at the bottom.
+       There is no switch in the accessibility tree, so the switch handlers
+       never see anything to do, and tapping Reject all only sets the
+       choices, it does not save them.
+
+       This only acts when a reject button has already been tapped on this
+       panel and a save button is showing, and it never acts when a real
+       switch is still on or any row reads ON. Two cases:
+
+       The rows are readable (each one says ON or OFF as plain text). At
+       least one row must read OFF, and the rows are read all the way down
+       the panel before saving. If the screen could not be read completely
+       or the panel is too long to check, nothing is saved.
+
+       The rows are not in the accessibility tree at all, which is what
+       Facebook Lite's browser does on onlinegooner.com: the buttons are
+       there but the rows and their state words are not. There is nothing
+       to read, so the evidence is that the panel's own Reject all button is
+       still showing next to the save button and was pressed. That button
+       is the panel's control for turning every choice off. */
+    private fun handleSaveAfterReject(root: AccessibilityNodeInfo, packageName: String): Boolean {
+        if (saveAfterRejectGaveUp) return false
+        if (!rejectButtonWasTapped(packageName)) return false
+        val confirm = findConfirmNode(root)
+        if (confirm == null) {
+            noteSaveAfterReject(root, packageName, "no save button on screen")
+            return false
+        }
+
+        /* A real switch that is still on belongs to the switch handlers */
+        if (scanSwitches(root).remainingOn > 0) {
+            noteSaveAfterReject(root, packageName, "a real switch is still on")
+            return false
+        }
+
+        val states = readRowStates(root)
+        if (states.on > 0) {
+            stopWithoutSaving(packageName, "${states.on} row(s) still read ON after the reject button")
+            saveAfterRejectGaveUp = true
+            return false
+        }
+        if (states.off > 0) saveAfterRejectSawOff = true
+        val rowsHidden = !saveAfterRejectSawOff && rejectButtonShowing(root)
+        if (!saveAfterRejectSawOff && !rowsHidden) {
+            noteSaveAfterReject(root, packageName, "a save button is showing but no row reads OFF and no reject button is showing")
+            return false
+        }
+
+        if (truncated) {
+            stopWithoutSaving(packageName, "the screen could not be read completely in time")
+            return false
+        }
+        if (rowsHidden) {
+            debugLog("The rows in $packageName are not in the accessibility tree, relying on the reject button that was pressed")
+            val saved = clickNode(confirm, packageName, "save_after_reject:confirm")
+            if (saved) {
+                debugLog("Session COMPLETE in $packageName: reject button pressed, rows not readable, then confirmed")
+                resetSaveAfterRejectState()
+            }
+            return saved
+        }
+
+        /* Read the rest of the panel before saving, since rows below the
+           visible part may still read ON */
+        if (saveAfterRejectScrolls == 0) lastScrollSignature = 0
+        val scrollable = states.first?.let { findScrollableAncestor(it) } ?: findScrollable(root)
+        val atEnd = scrollable != null && scrollReachedEnd(root)
+        if (scrollable != null && !atEnd) {
+            if (saveAfterRejectScrolls >= MAX_SCROLL_ATTEMPTS) {
+                stopWithoutSaving(packageName, "the panel was too long to check completely")
+                saveAfterRejectGaveUp = true
+                return false
+            }
+            if (scrollable.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) {
+                debugLog("Reading further down the panel in $packageName before saving")
+                lastScrollTime = System.currentTimeMillis()
+                saveAfterRejectScrolls++
+                scheduleFollowUpScan(packageName, SCROLL_SETTLE_MS + 50)
+                return true
+            }
+        }
+
+        val done = clickNode(confirm, packageName, "save_after_reject:confirm")
+        if (done) {
+            debugLog("Session COMPLETE in $packageName: every row reads OFF after the reject button, then confirmed")
+            resetSaveAfterRejectState()
+        }
+        return done
+    }
+
+    /* True when any rule's reject button is on screen right now */
+    private fun rejectButtonShowing(root: AccessibilityNodeInfo): Boolean {
+        for (rule in rules) {
+            if (findMatch(root, rule.rejectResourceIds, rule.rejectTextPatterns) != null) return true
+        }
+        return false
+    }
+
+    /* Debug builds only. Says once why the save after reject step did
+       nothing, and lists what is on screen the first time, so a log from a
+       new panel shows what the page really exposes. */
+    private fun noteSaveAfterReject(root: AccessibilityNodeInfo, packageName: String, why: String) {
+        if (!BuildConfig.DEBUG || why == saveAfterRejectLastNote) return
+        saveAfterRejectLastNote = why
+        debugLog("Save after reject in $packageName is not acting: $why")
+        if (!saveAfterRejectDumped) {
+            saveAfterRejectDumped = true
+            dumpScreenForDebug(root, packageName, SAVE_DUMP_NODES)
+        }
+    }
+
+    /* True when a reject or necessary only button has been tapped on this
+       banner in this app. The counts are cleared when the screen stops
+       looking like a consent screen. */
+    private fun rejectButtonWasTapped(packageName: String): Boolean {
+        val prefix = "$packageName|"
+        return labelClickCounts.any { (key, taps) ->
+            taps > 0 && key.startsWith(prefix) && (key.contains(":reject|") || key.contains(":necessary|"))
+        }
+    }
+
+    /* How many rows read OFF and how many read ON on the screen right now,
+       and the first row seen, which is used to find the box that scrolls */
+    private class RowStates {
+        var off = 0
+        var on = 0
+        var first: AccessibilityNodeInfo? = null
+    }
+
+    private fun readRowStates(root: AccessibilityNodeInfo): RowStates {
+        val states = RowStates()
+        val stack = ArrayDeque<AccessibilityNodeInfo>()
+        stack.addLast(root)
+        while (stack.isNotEmpty() && !outOfBudget()) {
+            val node = stack.removeLast()
+            if (node.isVisibleToUser) {
+                val text = normalizedLabel(node, MAX_STATE_TEXT_LENGTH)
+                if (text != null) {
+                    if (text in STATE_ON_WORDS) {
+                        states.on++
+                        if (states.first == null) states.first = node
+                    } else if (text in STATE_OFF_WORDS) {
+                        states.off++
+                        if (states.first == null) states.first = node
+                    }
+                }
+            }
+            for (i in node.childCount - 1 downTo 0) {
+                node.getChild(i)?.let { stack.addLast(it) }
+            }
+        }
+        return states
     }
 
     /* For CMPs (confirmed on spiegel.de: Sourcepoint style) that render an
@@ -2046,12 +2230,12 @@ class ConsentBlockerService : AccessibilityService() {
        switches ConsentGuard can see, list what is on screen (class, state and
        the first words of the label), so a log shows what the page really
        exposes. Page text is cut short, and release builds never run this. */
-    private fun dumpScreenForDebug(root: AccessibilityNodeInfo, packageName: String) {
+    private fun dumpScreenForDebug(root: AccessibilityNodeInfo, packageName: String, limit: Int = 40) {
         val stack = ArrayDeque<AccessibilityNodeInfo>()
         stack.addLast(root)
         var shown = 0
-        debugLog("No switches seen in $packageName, nodes on screen:")
-        while (stack.isNotEmpty() && shown < 40) {
+        debugLog("Nodes on screen in $packageName:")
+        while (stack.isNotEmpty() && shown < limit) {
             val node = stack.removeLast()
             val label = normalizedLabel(node, MAX_ANCHOR_TEXT_LENGTH).orEmpty().take(30)
             if (label.isNotEmpty() || node.isCheckable || node.isClickable) {
@@ -2244,6 +2428,21 @@ class ConsentBlockerService : AccessibilityService() {
            button that does nothing from being hammered forever. */
         val PLAIN_BUTTON_SUFFIXES = listOf(":reject", ":necessary", ":manage", ":fallback", ":confirm")
         const val MAX_LABEL_CLICKS = 3
+
+        /* The words a panel uses for the state of a row when it writes the
+           state as plain text instead of drawing a switch. Whole label
+           matches only, after the usual cleaning (capitals, accents and
+           apostrophes gone). Anything not listed here is simply not
+           recognised, and a panel in such a language is left alone. */
+        const val MAX_STATE_TEXT_LENGTH = 20
+        const val SAVE_DUMP_NODES = 150
+        val STATE_OFF_WORDS = setOf(
+            "off", "aus", "uit", "desactive", "desactivado", "desactivada",
+            "disattivato", "disattivo", "desativado", "desligado", "inaktiv"
+        )
+        val STATE_ON_WORDS = setOf(
+            "on", "an", "ein", "aan", "activado", "activada", "attivato", "ativado", "ligado"
+        )
 
         /* Last resort wording, only tried after every rule's own fallback
            list, on short labels that contain no accept, agree or allow. */

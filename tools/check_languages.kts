@@ -1,3 +1,10 @@
+#!/usr/bin/env kotlin
+/*
+Created on Sat Nov 28 21:57:35 2026
+
+@author: macbuildssys
+*/
+
 /* Checks the language packs together with the English lists, the way the app
    combines them. Fails (exit code 1) when:
      * a pack file is missing a key or has a malformed phrase,

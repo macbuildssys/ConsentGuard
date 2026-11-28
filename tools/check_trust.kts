@@ -1,3 +1,10 @@
+#!/usr/bin/env kotlin
+/*
+Created on Sat Nov 28 21:57:35 2026
+
+@author: macbuildssys
+*/
+
 /* Fails if the promises made in docs/PRIVACY.md stop being true in the source.
 
    Checks that the safe zone check comes before any screen is read, that

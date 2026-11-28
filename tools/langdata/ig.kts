@@ -1,3 +1,9 @@
+/*
+Created on Sat Nov 28 21:57:35 2026
+
+@author: macbuildssys
+*/
+
 // Igbo. Draft: a native speaker should check it before release. Dots and tone marks are ignored when matching
 
 val code = "ig"

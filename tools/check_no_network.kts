@@ -1,3 +1,10 @@
+#!/usr/bin/env kotlin
+/*
+Created on Sat Nov 28 21:57:35 2026
+
+@author: macbuildssys
+*/
+
 /* Fails when the app could reach the network. Checks the source manifest,
    and when given a built APK manifest or a merged manifest, that one too.
 

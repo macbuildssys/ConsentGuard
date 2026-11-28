@@ -1,3 +1,9 @@
+/*
+Created on Tue Oct 13 20:48:00 2026
+
+@author: macbuildssys
+*/
+
 package dev.macbuildssys.consentguard
 
 import android.service.quicksettings.Tile

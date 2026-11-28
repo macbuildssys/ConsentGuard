@@ -1,0 +1,73 @@
+# Created on Sat Nov 28 21:57:35 2026
+# @author: macbuildssys
+
+name: CI
+
+# Builds the app and runs the checks in tools/ on every push and pull request.
+# It can't tell me if a banner really gets rejected on a phone, I test that by hand
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+
+      - name: Install the Kotlin compiler
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/kotlinc.zip" https://github.com/JetBrains/kotlin/releases/download/v2.0.21/kotlin-compiler-2.0.21.zip
+          unzip -q "$RUNNER_TEMP/kotlinc.zip" -d "$HOME"
+          echo "$HOME/kotlinc/bin" >> "$GITHUB_PATH"
+
+      - name: Check the wording and the safety rules
+        run: |
+          kotlinc -script tools/check_languages.kts
+          kotlinc -script tools/check_no_network.kts
+          kotlinc -script tools/check_trust.kts
+          kotlinc -script tools/check_safe_zone.kts
+
+      - name: Check that the generated word lists are up to date
+        run: |
+          kotlinc -script tools/build_english.kts
+          kotlinc -script tools/build_languages.kts
+          if [ -n "$(git status --porcelain -- app/src/main/assets)" ]; then
+            echo "The word lists in app/src/main/assets do not match tools/. Run the two build scripts and commit the result."
+            git status --short -- app/src/main/assets
+            exit 1
+          fi
+
+      - name: Check that the test pages can be made
+        run: kotlinc -script tools/make_testpages.kts
+
+      - name: Build the debug app
+        run: |
+          chmod +x gradlew
+          ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" assembleDebug
+
+      - name: Keep the debug app
+        uses: actions/upload-artifact@v4
+        with:
+          name: ConsentGuard-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14

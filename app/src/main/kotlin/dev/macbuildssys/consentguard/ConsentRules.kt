@@ -1,3 +1,9 @@
+/*
+Created on Wed Oct 14 15:03:00 2026
+
+@author: macbuildssys
+*/
+
 package dev.macbuildssys.consentguard
 
 import android.content.Context

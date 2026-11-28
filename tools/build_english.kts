@@ -1,3 +1,10 @@
+#!/usr/bin/env kotlin
+/*
+Created on Sat Nov 28 21:57:35 2026
+
+@author: macbuildssys
+*/
+
 /* Builds consent_rules.json and consent_lexicon.json, English only.
 
    The four original rules are kept exactly as they are in consent_rules.json.
