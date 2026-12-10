@@ -125,6 +125,7 @@ val pack = mapOf(
     "sensitiveScreen" to listOf(
         "kaartnummer", "creditcardnummer", "creditcard", "kaarthouder", "vervaldatum",
         "beveiligingscode", "cvv", "cvc", "iban", "rekeningnummer", "pincode", "betaalgegevens",
-        "betaalmethode", "nu betalen"
+        "betaalmethode", "nu betalen",
+        "uitschrijven"
     )
 )

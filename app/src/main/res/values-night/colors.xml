@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="cg_surface">#0B111C</color>
+    <color name="cg_card">#141C2B</color>
+    <color name="cg_card_stroke">#242F46</color>
+    <color name="cg_text">#E4EAF6</color>
+    <color name="cg_text_secondary">#98A4BE</color>
+    <color name="cg_primary">#8AB4FF</color>
+    <color name="cg_on_primary">#00255C</color>
+    <color name="cg_primary_container">#1B2F57</color>
+    <color name="cg_on_primary_container">#CFE0FF</color>
+    <color name="cg_warn">#F0B24C</color>
+    <color name="cg_warn_container">#3A2D10</color>
+    <color name="cg_on_warn_container">#F6E0AA</color>
+    <color name="cg_ripple">#33FFFFFF</color>
+    <color name="cg_ripple_on_primary">#33000000</color>
+</resources>

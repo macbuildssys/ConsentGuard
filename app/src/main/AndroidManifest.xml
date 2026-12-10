@@ -17,6 +17,11 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- The two Android accessibility apps, only so the accessibility
+             button can show the icon people already know. Nothing is read
+             from them. -->
+        <package android:name="com.google.android.marvin.talkback" />
+        <package android:name="com.samsung.android.accessibility.talkback" />
     </queries>
 
     <application
@@ -24,7 +29,7 @@
         android:label="ConsentGuard"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
-        android:theme="@android:style/Theme.Material.Light">
+        android:theme="@style/Theme.ConsentGuard">
 
         <activity
             android:name=".MainActivity"

@@ -123,6 +123,7 @@ val pack = mapOf(
         "nambari ya kadi", "namba ya kadi", "kadi ya mkopo", "kadi ya benki", "jina la mwenye kadi",
         "tarehe ya mwisho wa matumizi", "msimbo wa usalama", "cvv", "cvc", "iban", "nambari ya akaunti",
         "weka pin", "taarifa za malipo", "njia ya malipo", "lipa sasa", "m pesa", "mpesa",
-        "weka namba ya siri"
+        "weka namba ya siri",
+        "jiondoe", "futa usajili", "kujiondoa kwenye orodha"
     )
 )

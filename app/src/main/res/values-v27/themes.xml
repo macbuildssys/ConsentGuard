@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark icons on the light navigation bar. Night mode has its own copy
+         below, so the bar never ends up with dark icons on a dark bar. -->
+    <style name="Theme.ConsentGuard" parent="Base.Theme.ConsentGuard">
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>

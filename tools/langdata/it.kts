@@ -123,6 +123,7 @@ val pack = mapOf(
     "sensitiveScreen" to listOf(
         "numero della carta", "numero di carta", "carta di credito", "carta di debito",
         "titolare della carta", "data di scadenza", "codice di sicurezza", "cvv", "cvc", "iban",
-        "numero di conto", "dati di pagamento", "metodo di pagamento", "paga ora"
+        "numero di conto", "dati di pagamento", "metodo di pagamento", "paga ora",
+        "annulla l iscrizione", "disiscriviti"
     )
 )

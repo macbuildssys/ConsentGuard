@@ -520,7 +520,7 @@ site usage|visitor|traffic|improve our|research""")
 
 val SENSITIVE_SCREEN = L("""card number|credit card number|credit card|debit card|card holder|cardholder|name on card|expiry date|
 expiration date|security code|cvv|cvc|iban|account number|sort code|routing number|
-enter your pin|payment details|payment method|pay now|place order|complete purchase""")
+enter your pin|payment details|payment method|pay now|place order|complete purchase|unsubscribe""")
 
 // Building
 

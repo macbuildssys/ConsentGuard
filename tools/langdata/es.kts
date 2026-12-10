@@ -150,6 +150,7 @@ val pack = mapOf(
         "número de tarjeta", "numero de tarjeta", "tarjeta de crédito", "tarjeta de débito",
         "titular de la tarjeta", "fecha de caducidad", "fecha de vencimiento", "código de seguridad",
         "cvv", "cvc", "iban", "número de cuenta", "introduce el pin", "datos de pago", "método de pago",
-        "pagar ahora", "pedido con obligación de pago"
+        "pagar ahora", "pedido con obligación de pago",
+        "cancelar suscripcion", "darse de baja"
     )
 )

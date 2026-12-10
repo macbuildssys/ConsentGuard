@@ -14,6 +14,7 @@ import android.graphics.Path
 import android.graphics.Point
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Process
@@ -198,6 +199,18 @@ class ConsentBlockerService : AccessibilityService() {
        refreshScreenSize. */
     private val screen = Point()
 
+    /* Google's own consent form, the one with a "Data preferences" list and a
+       "Vendor preferences" list and hundreds of switches, is read from its
+       fixed labels (see GoogleConsentPanel). Its switches do not report
+       whether they are on, so GoogleConsentReview looks at each one on the
+       screen and only presses Confirm choices when every one is off. The key
+       is the app and window the work is tied to. */
+    private var googleReview: GoogleConsentReview? = null
+    private var googleReviewKey: String? = null
+    private var googleReviewExpires = 0L
+    private var googleHandledKey: String? = null
+    private var googleBannerTaps = 0
+
     /* The apps the person asked to skip, parsed once per change */
     private var skippedRaw = ""
     private var skippedNames: Set<String> = emptySet()
@@ -294,7 +307,10 @@ class ConsentBlockerService : AccessibilityService() {
 
     private fun runScan() {
         lastScanStartedAt = SystemClock.uptimeMillis()
-        val root = rootInActiveWindow ?: return
+        val root = rootInActiveWindow ?: run {
+            googleReview?.rootUnavailable()
+            return
+        }
         /* The window that is actually on screen decides which app this is,
            whatever app the event came from. */
         val packageName = root.packageName?.toString() ?: lastEventPackage ?: return
@@ -335,7 +351,12 @@ class ConsentBlockerService : AccessibilityService() {
         while (stack.isNotEmpty() && visited < MAX_SCREEN_NODES && !outOfBudget()) {
             val node = stack.removeLast()
             visited++
-            if (node.isCheckable) judge.hasSwitch = true
+            /* A radio button is a choice in a form (Yes or No), not a consent
+               switch. scanSwitches skips them as well, so counting one here
+               made a plain preferences form look like a consent screen. */
+            if (node.isCheckable && node.className?.toString() != "android.widget.RadioButton") {
+                judge.hasSwitch = true
+            }
             if (!judge.resourceIdHit) {
                 val id = node.viewIdResourceName
                 if (id != null && screenResourceIds.any {
@@ -491,8 +512,15 @@ class ConsentBlockerService : AccessibilityService() {
            up scans call this directly and whatever is on screen by then may
            be a different app. */
         if (isOffLimits(packageName)) return
-        if (isPaused()) return
+        if (isPaused()) {
+            /* A review that was cut off by a pause starts again from the
+               beginning when the form is still there afterwards. */
+            googleReview = null
+            googleHandledKey = null
+            return
+        }
         if (isSafeZone(packageName)) return
+        if (handleGoogleForm(root, packageName)) return
 
         val cooldown = when {
             lastActionWasToggle -> TOGGLE_STEP_DELAY_MS
@@ -527,7 +555,7 @@ class ConsentBlockerService : AccessibilityService() {
             minusLimitHit = false
             resetSaveAfterRejectState()
             if (evidence.sensitive) {
-                debugLog("A card, bank or payment screen in $packageName, leaving it alone")
+                debugLog("A card, payment or unsubscribe screen in $packageName, leaving it alone")
             }
             return
         }
@@ -2194,6 +2222,93 @@ class ConsentBlockerService : AccessibilityService() {
         return dispatched
     }
 
+    /* Handles Google's consent form when it is on screen. Returns true when
+       it took the screen, so nothing else touches it. Needs Android 11 or
+       newer, because that is where reading the screen is allowed. Gives up
+       without pressing Confirm choices whenever anything is unclear, and
+       then leaves the form alone. */
+    private fun handleGoogleForm(root: AccessibilityNodeInfo, packageName: String): Boolean {
+        if (Build.VERSION.SDK_INT < 30) return false
+        val key = "$packageName#${root.windowId}"
+
+        val running = googleReview
+        if (running != null) {
+            val sameWindow = googleReviewKey == key
+            if (sameWindow && SystemClock.uptimeMillis() < googleReviewExpires) {
+                running.step(root)
+                return true
+            }
+            googleReview = null
+            googleHandledKey = if (sameWindow) key else null
+        }
+
+        if (GoogleConsentPanel.read(root, readControls = false) != null) {
+            if (googleHandledKey == key) return true
+            googleBannerTaps = 0
+            startGoogleReview(root, packageName, key)
+            return true
+        }
+
+        val banner = GoogleConsentPanel.readBanner(root)
+        if (banner != null && googleBannerTaps < MAX_GOOGLE_BANNER_TAPS) {
+            if (tapGoogleButton(banner.node)) googleBannerTaps++
+            debugLog("Google banner in $packageName, ${if (banner.reject) "reject" else "manage options"} tapped")
+            scheduleFollowUpScan(packageName, GOOGLE_BANNER_FOLLOW_UP_MS)
+            return true
+        }
+        if (banner == null) {
+            googleHandledKey = null
+            googleBannerTaps = 0
+        }
+        return false
+    }
+
+    private fun startGoogleReview(root: AccessibilityNodeInfo, packageName: String, key: String) {
+        val windowId = root.windowId
+        googleReviewKey = key
+        googleReviewExpires = SystemClock.uptimeMillis() + GOOGLE_REVIEW_LIMIT_MS
+        lateinit var review: GoogleConsentReview
+        review = GoogleConsentReview(
+            service = this,
+            handler = handler,
+            packageName = packageName,
+            scrollDelayMs = GOOGLE_SCROLL_DELAY_MS,
+            isCurrentSession = {
+                googleReview === review && SystemClock.uptimeMillis() < googleReviewExpires && !isPaused()
+            },
+            activeRoot = {
+                rootInActiveWindow?.takeIf {
+                    it.windowId == windowId && it.packageName?.toString() == packageName
+                }
+            },
+            nextScan = { scheduleFollowUpScan(packageName, it) },
+            finish = {
+                if (googleReview === review) {
+                    googleReview = null
+                    googleHandledKey = key
+                }
+            }
+        )
+        googleReview = review
+        debugLog("Google consent form in $packageName, checking every switch")
+        review.step(root)
+    }
+
+    /* A tap by screen position on a button of Google's form, which is drawn
+       by a web view and does not answer to an accessibility click. The labels
+       are matched exactly in GoogleConsentPanel before a node gets here. */
+    private fun tapGoogleButton(node: AccessibilityNodeInfo): Boolean {
+        if (!node.refresh() || !node.isVisibleToUser || !node.isEnabled) return false
+        val bounds = Rect()
+        node.getBoundsInScreen(bounds)
+        if (bounds.isEmpty || bounds.centerX() !in 0..screen.x || bounds.centerY() !in 0..screen.y) return false
+        val path = Path().apply { moveTo(bounds.exactCenterX(), bounds.exactCenterY()) }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, TAP_DURATION_MS))
+            .build()
+        return dispatchGesture(gesture, null, null)
+    }
+
     /* Self scheduling backup: after any successful action, checks again a
        short while later regardless of whether a new accessibility event
        arrives. Needed because a single toggle flip may not reliably
@@ -2220,6 +2335,7 @@ class ConsentBlockerService : AccessibilityService() {
                 }
             } else {
                 debugLog("Follow up scan found no active window (was $packageName)")
+                googleReview?.rootUnavailable()
             }
         }
         pendingFollowUp = runnable
@@ -2372,6 +2488,15 @@ class ConsentBlockerService : AccessibilityService() {
            about the same amount of time to show up. */
         const val MAX_EMPTY_RETRIES = 40
         const val TAP_DURATION_MS = 50L
+
+        /* Google's form. The review is given eight minutes, the form has
+           hundreds of switches. A banner button is tapped at most this often
+           before the normal handling gets a turn. */
+        const val GOOGLE_REVIEW_LIMIT_MS = 480_000L
+        const val GOOGLE_SCROLL_DELAY_MS = 100L
+        const val GOOGLE_BANNER_FOLLOW_UP_MS = 450L
+        const val MAX_GOOGLE_BANNER_TAPS = 3
+
         const val HEADING_MIN_LENGTH = 20
 
         /* Set by the quick settings tile: ConsentGuard does nothing until this

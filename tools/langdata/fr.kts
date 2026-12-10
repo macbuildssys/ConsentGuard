@@ -154,6 +154,7 @@ val pack = mapOf(
         "numéro de carte", "numero de carte", "carte bancaire", "titulaire de la carte",
         "date d expiration", "cryptogramme", "code de sécurité", "cvv", "cvc", "iban",
         "numéro de compte", "mot de passe", "saisir le code pin", "informations de paiement",
-        "moyen de paiement", "payer maintenant", "commande avec obligation de paiement"
+        "moyen de paiement", "payer maintenant", "commande avec obligation de paiement",
+        "se desabonner", "se desinscrire"
     )
 )

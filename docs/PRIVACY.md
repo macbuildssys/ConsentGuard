@@ -6,6 +6,9 @@ This page is written so you can check each claim yourself, not just believe it.
 
 ConsentGuard is an Android accessibility service. It reads the text on the screen only to find a cookie consent panel. When it finds one it taps Reject, or switches optional choices off. Nothing else.
 
+**One exception: Google's own consent form (Android 11 and newer).**
+The switches in that form do not tell Android whether they are on or off, so ConsentGuard looks at the screen itself. It takes a screenshot and checks the colour inside the outline of each switch, then lets the picture go straight away. Nothing from the picture is stored or logged, and the app has no network permission, so it cannot leave your phone. This is why Android lists "take screenshots" among the things the service may do. ConsentGuard presses Confirm choices only after every switch in both lists has been seen to be off. If anything is unclear it stops and leaves the form for you.
+
 ## What it never does
 
 **It cannot send anything off your phone.**
@@ -39,6 +42,7 @@ What this does not cover: a phone with a rooted system or a modified Android cou
 
 - Android sends accessibility events from every app to every accessibility service that is switched on. That is how Android works. ConsentGuard ignores events from protected apps and reads nothing from them, but Android itself cannot hide the event from it.
 - Protected apps are recognised by the name on the home screen. An unusual banking app may be missed. Add it by name under **Apps to skip**.
+- Going through Google's form can take a few minutes, because it can list hundreds of switches and each one is checked. The quick settings tile pauses ConsentGuard if you want to take over.
 - In a browser, ConsentGuard must read the page to find a banner. It does nothing on screens that look like payment or sign in forms, but this is wording based and best effort.
 
 ## Reporting a problem

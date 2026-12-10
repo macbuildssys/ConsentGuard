@@ -422,6 +422,9 @@
   "numero da conta",
   "dados de pagamento",
   "metodo de pagamento",
-  "pagar agora"
+  "pagar agora",
+  "cancelar inscricao",
+  "cancelar assinatura",
+  "descadastrar"
  ]
 }
